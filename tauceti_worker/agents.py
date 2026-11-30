@@ -568,7 +568,7 @@ def self_tested_guidance(policy: str) -> str:
     request = (
         "confirm you are the PR author and its head still matches the verified commit, then post a new "
         "standalone `self-tested` comment with "
-        "`gh pr comment <number> --repo TauCetiProject/TauCeti --body self-tested`. "
+        f"`gh pr comment <number> --repo {TAUCETI} --body self-tested`. "
         "The comment handler is asynchronous; do not post duplicate requests while it runs. "
     )
     if forgejo(current()):
@@ -582,9 +582,7 @@ def self_tested_guidance(policy: str) -> str:
     elif comment_requests:
         # Most authors lack triage permission on TauCeti; send them straight to the comment request
         # rather than through a label edit GitHub will deny.
-        permission = (
-            "First check whether you can edit labels: `gh api repos/TauCetiProject/TauCeti --jq .permissions.triage`. "
-        )
+        permission = f"First check whether you can edit labels: `gh api repos/{TAUCETI} --jq .permissions.triage`. "
         fallback = (
             " If that check did not print `true`, you lack label permissions: do not run `gh pr edit` with "
             "`--add-label` or `--remove-label`. Instead " + request
@@ -604,13 +602,13 @@ def self_tested_guidance(policy: str) -> str:
         "Apply the `self-tested` label to the PR. Create new PRs through the existing "
         "`gh-safe-pr-create` wrapper; do not bypass it. After creation or pushing an update, "
         "confirm the live PR commit matches your verified commit. " + permission + "If you can, use "
-        "`gh pr edit <number> --repo TauCetiProject/TauCeti "
+        f"`gh pr edit <number> --repo {TAUCETI} "
         "--add-label self-tested`."
         + fallback
         + "Keep the label in place through fix/rebase pushes after local verification succeeds. "
         "The label is a persistent author declaration, not a per-commit receipt. "
         "Remove it only when local verification of the current head actually fails, with `gh pr edit <number> "
-        "--repo TauCetiProject/TauCeti --remove-label self-tested`" + remove_fallback + ". Do not leave it on work you "
+        f"--repo {TAUCETI} --remove-label self-tested`" + remove_fallback + ". Do not leave it on work you "
         "cannot stand behind. Never remove `self-tested` (or post `-self-tested`) to request or re-trigger PR CI, "
         "or because of `awaiting-CI` or `ci-failed` labels; those concern PR CI, not your local verification. "
         "Do not apply it for infrastructure or pin changes, or full-lint/lint-repair requests. "
@@ -636,7 +634,7 @@ def description_command(pr) -> str:
         "do not ask a maintainer to paste it in: post the complete new description once, as a PR comment "
         "whose first line is exactly `<!--tauceti-description:v1-->`. Write that line and then the whole "
         "description, not only the changed lines, to a file outside the checkout and run "
-        f"`gh pr comment {pr} --repo TauCetiProject/TauCeti --body-file <file>`. TauCeti's automation "
+        f"`gh pr comment {pr} --repo {TAUCETI} --body-file <file>`. TauCeti's automation "
         "replaces the description with everything after the first line (for the PR author only; the "
         "newest such comment wins) and then reacts to the comment with a thumbs-up. Posting the comment "
         "is not the description changing: if you can read the PR, wait up to five minutes for that "
