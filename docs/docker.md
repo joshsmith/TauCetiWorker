@@ -114,6 +114,20 @@ docker compose run --rm openmathos ./tauceti --conf https://raw.githubuserconten
 The agent can read everything in this container, including both credentials, and has
 unrestricted network access. Scope the GitHub token to the repositories a round may change.
 
+`scripts/pi-run` keeps pi's session file, a record of every tool call, under
+`pi-sessions/` in the service's logs volume. The agent runs as root and can alter it, so read
+it as a record of an honest round, not proof against a dishonest one.
+
+The `trial-review` service (profile `trial`) reviews those PRs, or runs a baseline round, with
+Claude or Codex. It mounts the refresher-maintained access-token mirrors read-only, so the
+refreshers must be running, and takes its own fine-grained token in
+`TAUCETI_TRIAL_REVIEW_GH_TOKEN` (and `TAUCETI_TRIAL_REVIEW_FORK`). It never receives the Open
+Math key and shares no volume with the `openmathos` service:
+
+```bash
+docker compose run --rm trial-review ./tauceti --conf URL work --only review --agent claude --pr N
+```
+
 ## Operations
 
 Stop the deployment while retaining all data:

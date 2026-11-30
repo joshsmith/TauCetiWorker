@@ -52,6 +52,15 @@ for var in ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY OPENROUTER_MANAGE
 done
 export "$key_env=$key"
 
-PI_OFFLINE=1 exec pi --provider "$provider" --model "$model" --print \
-	--no-session --no-skills --no-extensions --no-prompt-templates --no-mcp \
+# TAUCETI_PI_SESSION_DIR keeps pi's session file, a record of every tool call the model made, for
+# auditing a round afterwards. Unset, nothing is recorded.
+if [ -n "${TAUCETI_PI_SESSION_DIR:-}" ]; then
+	mkdir -p "$TAUCETI_PI_SESSION_DIR"
+	set -- --session-dir "$TAUCETI_PI_SESSION_DIR"
+else
+	set -- --no-session
+fi
+
+PI_OFFLINE=1 exec pi --provider "$provider" --model "$model" --print "$@" \
+	--no-skills --no-extensions --no-prompt-templates --no-mcp \
 	"$prompt"

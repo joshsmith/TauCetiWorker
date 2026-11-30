@@ -94,6 +94,8 @@ services:
       TAUCETI_FORK: "${TAUCETI_OPENMATHOS_FORK:-}"
       PI_RUN: /opt/tauceti/scripts/pi-run
       TAUCETI_PI_AGENT_DIR: /opt/tauceti/pi-agent
+      # Every tool call the model makes, kept for auditing the round.
+      TAUCETI_PI_SESSION_DIR: /opt/tauceti/logs/pi-sessions
     volumes:
       # models.json, written by `scripts/pi-openmathos-models /opt/tauceti/pi-agent`.
       - pi-agent:/opt/tauceti/pi-agent
@@ -102,6 +104,27 @@ services:
       - openmathos-checkouts:/opt/tauceti/checkouts
       - openmathos-state:/opt/tauceti/state
       - openmathos-logs:/opt/tauceti/logs
+
+  # Trial reviews and baseline rounds by Claude or Codex for the openmathos test project, run-only:
+  # `docker compose run --rm trial-review ./tauceti --conf URL work --only review --agent claude --pr N`.
+  # It holds the refresher-maintained access-token mirrors (read-only) and one fine-grained GitHub
+  # token, never the Open Math key, and shares no volume with the openmathos service.
+  trial-review:
+    image: tauceti-worker:local
+    profiles: [trial]
+    init: true
+    command: ["./tauceti", "--help"]
+    environment:
+      TAUCETI_WORKER_ID: trial-review
+      GH_TOKEN: "${TAUCETI_TRIAL_REVIEW_GH_TOKEN:-}"
+      TAUCETI_FORK: "${TAUCETI_TRIAL_REVIEW_FORK:-}"
+    volumes:
+      - claude-worker:/root/.claude:ro
+      - codex-worker:/root/.codex:ro
+      - trial-review-uv-cache:/root/.cache/uv
+      - trial-review-checkouts:/opt/tauceti/checkouts
+      - trial-review-state:/opt/tauceti/state
+      - trial-review-logs:/opt/tauceti/logs
 
 volumes:
   claude:
@@ -119,3 +142,7 @@ volumes:
   openmathos-checkouts:
   openmathos-state:
   openmathos-logs:
+  trial-review-uv-cache:
+  trial-review-checkouts:
+  trial-review-state:
+  trial-review-logs:
