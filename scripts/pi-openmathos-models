@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Write a pi models.json for Open Math OS from the live model list.
+
+Open Math's pi guide (https://os.openmathmodel.org/v1/doc/pi.md) discovers models with the
+pi-models-discovery extension. scripts/pi-run starts pi with --no-extensions, so the worker lists
+the models explicitly instead, taken from GET /v1/models with the project's model API key. The
+key stays in $OPENMATHOS_API_KEY: models.json refers to it by name and never contains it.
+
+    OPENMATHOS_API_KEY=nuc_ak_... scripts/pi-openmathos-models ~/.local/state/tauceti/pi-agent
+
+Prints the model ids; pass one as $OPENMATHOS_MODEL or --author-model.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+BASE_URL = "https://os.openmathmodel.org/v1"
+PROVIDER = "openmathos"
+
+
+def fetch_models(key: str) -> list[dict]:
+    req = urllib.request.Request(
+        f"{BASE_URL}/models",
+        headers={"Authorization": f"Bearer {key}", "User-Agent": "tauceti-worker"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.load(resp)
+    return data.get("data", [])
+
+
+def pi_model(m: dict) -> dict:
+    entry = {"id": m["id"]}
+    if m.get("name"):
+        entry["name"] = m["name"]
+    window = m.get("context_window") or m.get("context_length")
+    if isinstance(window, int) and window > 0:
+        entry["contextWindow"] = window
+    modalities = m.get("input") or m.get("input_modalities")
+    if modalities:
+        entry["input"] = [x for x in modalities if x in ("text", "image")] or ["text"]
+    return entry
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    key = os.environ.get("OPENMATHOS_API_KEY", "").strip()
+    if not key:
+        print("set OPENMATHOS_API_KEY to the project's nuc_ak_ model API key", file=sys.stderr)
+        return 2
+    models = [pi_model(m) for m in fetch_models(key) if m.get("id")]
+    if not models:
+        print("GET /v1/models returned no models for this key", file=sys.stderr)
+        return 1
+
+    agent_dir = Path(argv[1]).expanduser()
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    path = agent_dir / "models.json"
+    config = json.loads(path.read_text()) if path.exists() else {}
+    config.setdefault("providers", {})[PROVIDER] = {
+        "baseUrl": BASE_URL,
+        "api": "openai-completions",
+        "apiKey": "$OPENMATHOS_API_KEY",
+        "authHeader": True,
+        "models": models,
+    }
+    path.write_text(json.dumps(config, indent=2) + "\n")
+    print(f"wrote {len(models)} {PROVIDER} models to {path}", file=sys.stderr)
+    for m in models:
+        print(m["id"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -35,6 +35,8 @@ from .constants import (
     CODEX_MODEL_ACCESS_TTL,
     EX_CLAIM_COLLISION,
     OPENROUTER_MODELS,
+    PI_AGENTS,
+    PI_KEY_ENVS,
     PI_RUN,
     REVIEW,
     REVIEW_HEAD_CHANGED_EXIT,
@@ -117,8 +119,8 @@ def resolve_authoring_profile(
 
     if provider in AUTHORING_DEFAULTS:
         default_model, default_effort = AUTHORING_DEFAULTS[provider]
-    elif provider in OPENROUTER_MODELS:
-        default_model, default_effort = OPENROUTER_MODELS[provider], None
+    elif provider in PI_AGENTS:
+        default_model, default_effort = PI_AGENTS[provider].model, None
     else:
         raise Die(f"no authoring profile for provider {provider!r}")
 
@@ -134,8 +136,13 @@ def resolve_authoring_profile(
         model, model_source = default_model, "repository default"
 
     env_effort = (os.environ.get(effort_env) or "").strip() or None
-    if provider in OPENROUTER_MODELS and (cli_effort or env_effort):
-        raise Die(f"authoring effort is not supported for OpenRouter agent {provider}")
+    if provider in PI_AGENTS and (cli_effort or env_effort):
+        raise Die(f"authoring effort is not supported for pi agent {provider}")
+    if not model:
+        raise Die(
+            f"no model for pi agent {provider}: set ${model_env}, --author-model, or the agent's model "
+            "variable (for openmathos, $OPENMATHOS_MODEL; list ids with GET /v1/models)"
+        )
     if cli_effort:
         effort, effort_source = cli_effort, "--author-effort"
     elif env_effort:
@@ -1065,8 +1072,15 @@ def host_agent_argv(
         if profile.effort:
             argv += ["--effort", profile.effort]
         argv += [prompt]
-    elif profile.provider in OPENROUTER_MODELS:
-        argv = [PI_RUN, "openrouter", profile.model, "--prompt", prompt]
+    elif profile.provider in PI_AGENTS:
+        pi = PI_AGENTS[profile.provider]
+        # Each pi agent sees only its own provider key; the runner passes it to pi by name.
+        for key in PI_KEY_ENVS:
+            if key != pi.key_env:
+                env.pop(key, None)
+        env.pop("OPENROUTER_MANAGEMENT_KEY", None)
+        env["TAUCETI_PI_KEY_ENV"] = pi.key_env
+        argv = [PI_RUN, pi.provider, profile.model, "--prompt", prompt]
     else:  # claude (Opus); ANTHROPIC_API_KEY unset so it bills the Max plan
         # The one exception is a launcher that bills the API with the key in its own environment and
         # no accounting shim (the queue's repair task, `TAUCETI_CLAUDE_BILLING=api` without
@@ -2462,7 +2476,7 @@ def claude_review_file_flags(reviewers: str) -> list[str]:
 def _uses_claude_credentials(work_model: str) -> bool:
     """Keep Bubble's Claude credential flag and macOS private-seed decision on one predicate."""
     models = {m.strip() for m in work_model.split(",")}
-    known_non_claude = {"codex", "kiro", *OPENROUTER_MODELS}
+    known_non_claude = {"codex", "kiro", *PI_AGENTS}
     return bool(models & {"claude", "sonnet"}) or not models <= known_non_claude
 
 
@@ -2522,6 +2536,11 @@ def agent_inner_cmd(profile: AuthoringProfile | str) -> str:
             f"{shlex.quote(profile.model)}{effort} -c {summary} -c {raw_reasoning} "
             '--sandbox danger-full-access --skip-git-repo-check "$(cat /opt/round/prompt.txt)"'
         )
+    if profile.provider in PI_AGENTS and profile.provider not in OPENROUTER_MODELS:
+        raise Die(
+            f"--agent {profile.provider} is host-mode only: Bubble's egress allowlist covers openrouter.ai, "
+            f"not the {PI_AGENTS[profile.provider].provider} endpoint"
+        )
     if profile.provider in OPENROUTER_MODELS:
         return (
             'env ANTHROPIC_API_KEY= OPENAI_API_KEY= OPENROUTER_API_KEY="$(cat /opt/round/openrouter.key)" '
@@ -2544,7 +2563,7 @@ def agent_inner_cmd(profile: AuthoringProfile | str) -> str:
             f'{effort} "$(cat /opt/round/prompt.txt)"'
         )
         return (
-            "env ANTHROPIC_API_KEY= OPENAI_API_KEY= OPENROUTER_API_KEY= OPENROUTER_MANAGEMENT_KEY= sh -c "
+            "env ANTHROPIC_API_KEY= OPENAI_API_KEY= OPENROUTER_API_KEY= OPENROUTER_MANAGEMENT_KEY= OPENMATHOS_API_KEY= sh -c "
             + shlex.quote(setup)
         )
     effort = f" --effort {shlex.quote(profile.effort)}" if profile.effort else ""

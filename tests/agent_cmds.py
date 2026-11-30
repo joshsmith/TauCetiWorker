@@ -76,6 +76,19 @@ print("[OK ] claude env drops ANTHROPIC_API_KEY")
 
 a, env = tc.host_agent_argv(P, "deepseek")
 check("deepseek", a, [tc.PI_RUN, "openrouter", tc.OPENROUTER_MODELS["deepseek"], "--prompt", P])
+check("deepseek names its key for the pi runner", env.get("TAUCETI_PI_KEY_ENV"), "OPENROUTER_API_KEY")
+
+# Open Math OS: a second pi provider with its own key; neither provider's key reaches the other's round.
+os.environ.update(
+    OPENROUTER_API_KEY="or-key", OPENMATHOS_API_KEY="omm-key", TAUCETI_AUTHORING_OPENMATHOS_MODEL="omm-test"
+)
+a, env = tc.host_agent_argv(P, "openmathos")
+check("openmathos", a, [tc.PI_RUN, "openmathos", "omm-test", "--prompt", P])
+check("openmathos keeps only its key", (env.get("OPENMATHOS_API_KEY"), "OPENROUTER_API_KEY" in env), ("omm-key", False))
+check("openmathos names its key for the pi runner", env.get("TAUCETI_PI_KEY_ENV"), "OPENMATHOS_API_KEY")
+a, env = tc.host_agent_argv(P, "deepseek")
+check("deepseek drops the Open Math key", "OPENMATHOS_API_KEY" in env, False)
+del os.environ["TAUCETI_AUTHORING_OPENMATHOS_MODEL"], os.environ["OPENROUTER_API_KEY"], os.environ["OPENMATHOS_API_KEY"]
 
 # A prompt longer than one argv string may be (Linux: MAX_ARG_STRLEN, 128 KiB) leaves argv for stdin:
 # `claude -p` with no prompt argument and `codex exec ... -` both read the whole of stdin.

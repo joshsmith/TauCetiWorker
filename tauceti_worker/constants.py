@@ -7,6 +7,7 @@ import hashlib
 import os
 import re
 import signal
+from dataclasses import dataclass
 
 TAUCETI = os.environ.get("TAUCETI_REPO", "TauCetiProject/TauCeti")
 BASE_BRANCH = os.environ.get("TAUCETI_BASE_BRANCH", "main")
@@ -277,10 +278,34 @@ MERGEABILITY_CHECKS = 4
 SOURCE_FACTS_TTL = int(os.environ.get("TAUCETI_SOURCE_FACTS_TTL", str(6 * 3600)))
 
 # Agents.
-OPENROUTER_MODELS = {
-    "deepseek": os.environ.get("DEEPSEEK_MODEL", "deepseek/deepseek-v4-pro"),
-    "minimax": os.environ.get("MINIMAX_MODEL", "minimax/minimax-m3"),
+
+
+@dataclass(frozen=True)
+class PiAgent:
+    """An agent driven through `pi --provider PROVIDER --model MODEL`, billed to the key in KEY_ENV."""
+
+    provider: str
+    model: str
+    key_env: str
+
+
+# Every pay-per-token agent runs through `pi`. OpenRouter is one provider among several; the
+# provider name must match a built-in pi provider or one in the pi agent dir's models.json.
+PI_AGENTS = {
+    "deepseek": PiAgent(
+        "openrouter", os.environ.get("DEEPSEEK_MODEL", "deepseek/deepseek-v4-pro"), "OPENROUTER_API_KEY"
+    ),
+    "minimax": PiAgent("openrouter", os.environ.get("MINIMAX_MODEL", "minimax/minimax-m3"), "OPENROUTER_API_KEY"),
+    # Open Math OS (https://os.openmathmodel.org/v1/doc/pi). No committed default model: the team's
+    # catalogue is per-key, so pick an id from `GET /v1/models` and set $OPENMATHOS_MODEL or
+    # --author-model. Host mode only for now: Bubble's egress allowlist has no openmathmodel.org.
+    "openmathos": PiAgent("openmathos", os.environ.get("OPENMATHOS_MODEL", ""), "OPENMATHOS_API_KEY"),
 }
+# The OpenRouter subset, for what is genuinely OpenRouter-specific: Bubble egress, the review
+# engine's model table and `tauceti usage`.
+OPENROUTER_MODELS = {name: a.model for name, a in PI_AGENTS.items() if a.provider == "openrouter"}
+# Provider keys that must never reach an agent other than the one they belong to.
+PI_KEY_ENVS = tuple(sorted({a.key_env for a in PI_AGENTS.values()}))
 
 AGENT_NAMES = {
     "codex": "Codex",
@@ -288,6 +313,7 @@ AGENT_NAMES = {
     "kiro": "Kiro",
     "deepseek": "DeepSeek",
     "minimax": "MiniMax",
+    "openmathos": "Open Math OS",
 }
 
 # Reproducible authoring defaults. Provider selection remains quota-driven; once
@@ -367,4 +393,4 @@ SANDBOX_DEFAULT["progress"] = False
 SANDBOX_DEFAULT["overlap-scan"] = False  # host investigation; publication stays outside the model
 
 
-AGENTS = ["auto", "codex", "claude", "kiro", "deepseek", "minimax"]
+AGENTS = ["auto", "codex", "claude", "kiro", *PI_AGENTS]

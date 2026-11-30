@@ -1,0 +1,57 @@
+#!/bin/sh
+# Host-mode runner for the worker's pi agents, satisfying the $PI_RUN contract
+#   pi-run PROVIDER MODEL --prompt PROMPT
+# from host_agent_argv in tauceti_worker/agents.py.
+#
+# It mirrors the Bubble command (bubble_agent_cmd): `pi --provider P --model M --print PROMPT`
+# with every other provider key blanked. Bubble's container has no pi skills, extensions, prompt
+# templates, MCP servers or saved sessions; on the host those come from your own ~/.pi, so they are
+# switched off explicitly here to keep the round equivalent. Context files (AGENTS.md) still load,
+# as they do in Bubble.
+#
+# The worker names the agent's key variable in $TAUCETI_PI_KEY_ENV. That one key is kept in the
+# environment (never on argv, where `ps` would show it); every other provider key is blanked.
+# Built-in providers read their own variable (OPENROUTER_API_KEY); custom ones such as openmathos
+# read it through `"apiKey": "$OPENMATHOS_API_KEY"` in models.json.
+#
+# models.json lives in $PI_CODING_AGENT_DIR (default ~/.pi/agent). A loop child runs with an
+# isolated $HOME, so set TAUCETI_PI_AGENT_DIR to an absolute path for loops.
+#
+# Host mode has no sandbox: pi's default tools (read, bash, edit, write) run as you.
+set -eu
+
+if [ "$#" -ne 4 ] || [ "$3" != "--prompt" ]; then
+	echo "usage: pi-run PROVIDER MODEL --prompt PROMPT" >&2
+	exit 2
+fi
+provider=$1
+model=$2
+prompt=$4
+
+key_env=${TAUCETI_PI_KEY_ENV:-}
+case "$key_env" in
+'' | *[!A-Z0-9_]*)
+	echo "pi-run: TAUCETI_PI_KEY_ENV must name the provider key variable" >&2
+	exit 2
+	;;
+esac
+eval "key=\${$key_env:-}"
+if [ -z "$key" ]; then
+	echo "pi-run: \$$key_env is empty" >&2
+	exit 2
+fi
+
+if [ -n "${TAUCETI_PI_AGENT_DIR:-}" ]; then
+	PI_CODING_AGENT_DIR=$TAUCETI_PI_AGENT_DIR
+	export PI_CODING_AGENT_DIR
+fi
+
+for var in ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY OPENROUTER_MANAGEMENT_KEY \
+	OPENMATHOS_API_KEY KIRO_API_KEY; do
+	[ "$var" = "$key_env" ] || unset "$var"
+done
+export "$key_env=$key"
+
+PI_OFFLINE=1 exec pi --provider "$provider" --model "$model" --print \
+	--no-session --no-skills --no-extensions --no-prompt-templates --no-mcp \
+	"$prompt"

@@ -83,7 +83,7 @@ from .constants import (
     EX_GITHUB_WAIT,
     EX_NOPROGRESS,
     EXPLICIT_TASKS,
-    OPENROUTER_MODELS,
+    PI_AGENTS,
     PR_TASKS,
     TAUCETI,
     WORK_TASKS,
@@ -314,8 +314,9 @@ def add_work_flags(p: argparse.ArgumentParser) -> None:
         choices=AGENTS,
         default=None,
         help="which agent to run: auto (Codex preferred, Opus fallback), codex, claude, "
-        "kiro (exact model, subscription credits), or deepseek/minimax (pay-per-token "
-        "OpenRouter). Kiro/OpenRouter are explicit-only and unpaced "
+        "kiro (exact model, subscription credits), deepseek/minimax (pay-per-token "
+        "OpenRouter) or openmathos (Open Math OS model API key, host mode). Kiro and the pi "
+        "agents are explicit-only and unpaced "
         "(default: $TAUCETI_AGENT or auto)",
     )
     p.add_argument(
@@ -1439,8 +1440,8 @@ def cmd_work(args, *, only: list[str], agent: str, one_round: bool, prs: tuple[i
     resolved_author_fallback_model = getattr(args, "resolved_author_fallback_model", None)
     if (author_model or author_effort) and agent == "auto":
         raise Die("--author-model/--author-effort require an explicit --agent; auto may choose another provider")
-    if author_effort and agent in OPENROUTER_MODELS:
-        raise Die(f"--author-effort is not supported for the OpenRouter provider {agent!r}")
+    if author_effort and agent in PI_AGENTS:
+        raise Die(f"--author-effort is not supported for the pi provider {agent!r}")
     # --roadmap-only overrides the env for this run (and is inherited by loop children, which read it
     # live via roadmap_only()). Empty string is a meaningful value: "all areas".
     if getattr(args, "roadmap_only", None) is not None:
