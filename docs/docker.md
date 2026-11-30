@@ -86,6 +86,34 @@ a model prompt:
 docker compose run --rm tauceti ./tauceti usage --json
 ```
 
+## Open Math OS rounds
+
+The `openmathos` service runs the `openmathos` agent in host mode inside its own container,
+holding only an Open Math model API key and one fine-grained GitHub token. It mounts no
+Claude, Codex, Kiro or OpenRouter credential and keeps separate checkouts, state, logs and
+package cache. It is opt-in and run-only: `docker compose up` does not start it.
+
+Put these in `.env`:
+
+```dotenv
+OPENMATHOS_API_KEY=nuc_ak_...
+OPENMATHOS_MODEL=<an id from GET /v1/models>
+TAUCETI_OPENMATHOS_GH_TOKEN=github_pat_...
+# Optional: push round branches to this repository instead of a fork.
+TAUCETI_OPENMATHOS_FORK=
+```
+
+Write pi's model list once, then use the service with a project configuration:
+
+```bash
+docker compose build
+docker compose run --rm openmathos scripts/pi-openmathos-models /opt/tauceti/pi-agent
+docker compose run --rm openmathos ./tauceti --conf https://raw.githubusercontent.com/ORG/REPO/main/tauceti.toml doctor
+```
+
+The agent can read everything in this container, including both credentials, and has
+unrestricted network access. Scope the GitHub token to the repositories a round may change.
+
 ## Operations
 
 Stop the deployment while retaining all data:

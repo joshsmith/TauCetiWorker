@@ -75,6 +75,34 @@ services:
       - codex:/root/.codex
       - codex-worker:/worker-credentials
 
+  # Open Math OS rounds, opt-in and run-only: `docker compose run --rm openmathos ...`.
+  # The agent has a shell in this container, so it holds only what such a round needs: the
+  # Open Math model API key and one fine-grained GitHub token. No Claude, Codex, Kiro or
+  # OpenRouter credential is mounted or forwarded, and its checkouts, state and logs are its own.
+  openmathos:
+    image: tauceti-worker:local
+    profiles: [openmathos]
+    init: true
+    command: ["./tauceti", "--help"]
+    environment:
+      TAUCETI_WORKER_ID: openmathos
+      TAUCETI_AGENT: openmathos
+      OPENMATHOS_API_KEY: "${OPENMATHOS_API_KEY:-}"
+      OPENMATHOS_MODEL: "${OPENMATHOS_MODEL:-}"
+      # A fine-grained token limited to the test project's content repository.
+      GH_TOKEN: "${TAUCETI_OPENMATHOS_GH_TOKEN:-}"
+      TAUCETI_FORK: "${TAUCETI_OPENMATHOS_FORK:-}"
+      PI_RUN: /opt/tauceti/scripts/pi-run
+      TAUCETI_PI_AGENT_DIR: /opt/tauceti/pi-agent
+    volumes:
+      # models.json, written by `scripts/pi-openmathos-models /opt/tauceti/pi-agent`.
+      - pi-agent:/opt/tauceti/pi-agent
+      # Its own package cache too: a shared one would let this agent alter the default worker's tools.
+      - openmathos-uv-cache:/root/.cache/uv
+      - openmathos-checkouts:/opt/tauceti/checkouts
+      - openmathos-state:/opt/tauceti/state
+      - openmathos-logs:/opt/tauceti/logs
+
 volumes:
   claude:
   codex:
@@ -86,3 +114,8 @@ volumes:
   checkouts:
   state:
   logs:
+  pi-agent:
+  openmathos-uv-cache:
+  openmathos-checkouts:
+  openmathos-state:
+  openmathos-logs:
