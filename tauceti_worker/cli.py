@@ -1739,9 +1739,45 @@ def cmd_doctor(args) -> int:
         for field in args.field:
             flags.extend(["--field", field])
         status = project_doctor(flags)
-        return status or (1 if problem else 0)
+        archive_problem = _review_archive_problem()
+        return status or (1 if problem or archive_problem else 0)
     print("For project setup, run tauceti-tools doctor from the content checkout.")
     return cmd_host_doctor(args)
+
+
+UPSTREAM_DATA_REPO = "TauCetiProject/TauCetiData"
+
+
+def _review_archive_problem() -> str | None:
+    """Print where review records sync to; return a problem when another project's would reach upstream.
+
+    The review engine writes run/round records to a local outbox and the worker drains it to
+    $TAUCETI_DATA_REPO, which --conf sets from `repositories.data` when `archives` is enabled and
+    clears otherwise. Upstream's archive must only receive TauCeti's own reviews, so a configured
+    project fails here if its sync target is upstream, and is warned if this account could push
+    there at all."""
+    from .github import can_push
+
+    target = os.environ.get("TAUCETI_DATA_REPO", UPSTREAM_DATA_REPO).strip()
+    other_project = TAUCETI.lower() != "taucetiproject/tauceti"
+    if not target:
+        print("review archives: off — records stay in the local outbox; nothing is synced")
+        return None
+    if other_project and target.lower() == UPSTREAM_DATA_REPO.lower():
+        problem = f"review archives for {TAUCETI} would sync to {UPSTREAM_DATA_REPO}; set repositories.data"
+        print(f"review archives: FAIL — {problem}", file=sys.stderr)
+        return problem
+    note = f"review archives: {target}"
+    if other_project:
+        upstream_writable = can_push(UPSTREAM_DATA_REPO)
+        if upstream_writable is True:
+            note += f" (warning: this account can also push to {UPSTREAM_DATA_REPO}; the sync never targets it)"
+        elif upstream_writable is False:
+            note += f"; {UPSTREAM_DATA_REPO} is not writable by this account"
+        else:
+            note += f"; could not check write access to {UPSTREAM_DATA_REPO}"
+    print(note)
+    return None
 
 
 def _virtualenv_data_problem() -> str | None:

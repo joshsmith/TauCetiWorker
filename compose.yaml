@@ -4,6 +4,8 @@ services:
   tauceti:
     build:
       context: .
+      args:
+        TAUCETI_WORKER_SHA: "${TAUCETI_WORKER_SHA:-unknown}"
     image: tauceti-worker:local
     init: true
     restart: unless-stopped

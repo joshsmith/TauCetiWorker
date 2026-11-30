@@ -1,0 +1,427 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tauceti.trial/v1",
+  "title": "One authoring trial: a target, an author arm, and the review chain to green or abandonment",
+  "description": "Companion to TauCetiData's run.v1 and round.v1. Review executions are NOT copied here: the review engine writes them as ordinary run/round records into the same data repo, and this record points at them by id. Field names follow run.v1 where the meaning is the same (rubrics_sha, rubrics_version, cost_usd, prices_sha, fidelity, arm).",
+  "type": "object",
+  "required": [
+    "schema",
+    "trial_id",
+    "arm",
+    "repo",
+    "pr",
+    "target",
+    "author",
+    "reviewer",
+    "pins",
+    "outcome"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tauceti.trial/v1"
+    },
+    "trial_id": {
+      "type": "string",
+      "description": "<repo-name>-<pr>-<arm-label>, unique per authoring attempt"
+    },
+    "arm": {
+      "type": "string",
+      "description": "trial:<label>, e.g. trial:openmathos or trial:baseline-codex. The engine's run/round records for the same PR carry arm=production; join on repo+pr, not arm"
+    },
+    "repo": {
+      "type": "string",
+      "description": "the PR's repository: the trial project, or TauCetiProject/TauCeti for an existing upstream PR used as a baseline"
+    },
+    "pr": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "null when the round opened no PR"
+    },
+    "pr_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "roadmap_repo",
+        "roadmap_sha",
+        "area"
+      ],
+      "properties": {
+        "roadmap_repo": {
+          "type": "string"
+        },
+        "roadmap_sha": {
+          "type": "string"
+        },
+        "area": {
+          "type": "string",
+          "description": "roadmap directory, e.g. OrthogonalGeometry"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "roadmap item ids or Suggested.lean declaration names the PR claims to discharge"
+        },
+        "upstream_status": {
+          "enum": [
+            "implemented",
+            "unimplemented",
+            "partial"
+          ],
+          "description": "whether upstream TauCeti had these at the content repo's base commit"
+        }
+      }
+    },
+    "author": {
+      "type": "object",
+      "required": [
+        "provider",
+        "model"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "worker --agent: openmathos, codex, claude"
+        },
+        "model": {
+          "type": "string",
+          "description": "requested model id (OPENMATHOS_MODEL / --author-model / repository default)"
+        },
+        "model_served": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "distinct model ids the provider reported answering (pi session assistant messages; Codex/Claude transcripts)"
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "required": [
+        "provider",
+        "model"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        }
+      }
+    },
+    "pins": {
+      "type": "object",
+      "required": [
+        "worker_sha",
+        "content_base_sha",
+        "lean_toolchain",
+        "mathlib_rev"
+      ],
+      "properties": {
+        "worker_sha": {
+          "type": "string",
+          "description": "TauCetiWorker commit the image was built from (image label)"
+        },
+        "image_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pi_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rubrics_repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rubrics_sha": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "as run.v1"
+        },
+        "rubrics_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "as run.v1"
+        },
+        "content_base_sha": {
+          "type": "string"
+        },
+        "lean_toolchain": {
+          "type": "string"
+        },
+        "mathlib_rev": {
+          "type": "string"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "round_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "round.v1 ids, in order"
+        },
+        "run_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "run.v1 ids"
+        },
+        "first_round": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "approve",
+              "request_changes",
+              "block",
+              "error"
+            ]
+          },
+          "description": "rubric -> verdict at the first review round"
+        },
+        "final": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "rubric -> state after the last round (round.v1 states)"
+        },
+        "cycles_to_green": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "review rounds until round.v1 overall is green; null if never"
+        },
+        "fix_rounds": {
+          "type": "integer",
+          "description": "author fix rounds run between reviews"
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "sum of the run records' cost_usd"
+        },
+        "prices_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data_repo": {
+          "type": "string",
+          "description": "where the run/round records live: the private TrialData, or TauCetiProject/TauCetiData"
+        },
+        "records_found": {
+          "type": "boolean",
+          "description": "false when the data repo holds no records for the PR (e.g. upstream reviews that were never archived); review fields are then empty"
+        }
+      }
+    },
+    "authoring": {
+      "type": "object",
+      "properties": {
+        "rounds": {
+          "type": "integer",
+          "description": "initial authoring plus fix rounds"
+        },
+        "tokens": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "input": {
+              "type": "integer"
+            },
+            "output": {
+              "type": "integer"
+            },
+            "cache_read": {
+              "type": "integer"
+            },
+            "cache_write": {
+              "type": "integer"
+            }
+          }
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cost_basis": {
+          "enum": [
+            "provider-reported",
+            "api-equivalent",
+            "team-window-delta",
+            "unknown"
+          ],
+          "description": "never a silent zero: provider-reported (the provider's own figure), api-equivalent (Codex/Claude at the dated price table), team-window-delta (Open Math org_model_usage before/after; whole team), or unknown with cost_usd null"
+        },
+        "wall_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cost_note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cost_exclusive": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "whether nobody else could have spent in the window; null when unknown"
+        }
+      }
+    },
+    "contamination": {
+      "type": "object",
+      "required": [
+        "verdict"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "clean",
+            "flagged",
+            "not-checked"
+          ]
+        },
+        "session_hits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "tool calls touching upstream TauCeti, its raw files, or code search"
+        },
+        "max_similarity": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "highest normalized diff similarity of a new declaration body against the upstream reference"
+        },
+        "reference_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_log_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "false if the log is missing or ends early; the agent could alter it"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "owner/repo#N or a directory of reference Lean"
+        }
+      }
+    },
+    "outcome": {
+      "enum": [
+        "green",
+        "merged",
+        "open",
+        "abandoned",
+        "budget",
+        "no-pr",
+        "error"
+      ]
+    },
+    "links": {
+      "type": "object",
+      "properties": {
+        "session_blob": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "blobs/ key of the scrubbed pi session (or Codex/Claude transcript)"
+        },
+        "worker_log_blob": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "started_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ended_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fidelity": {
+      "enum": [
+        "exact",
+        "reconstructed"
+      ]
+    },
+    "recorded_at": {
+      "type": "string"
+    },
+    "published_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "set only in the public copy"
+    }
+  }
+}

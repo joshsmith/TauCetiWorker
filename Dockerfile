@@ -96,5 +96,11 @@ RUN uv pip install --system --break-system-packages . \
     && git config --system credential.https://github.com.helper "" \
     && git config --system --add credential.https://github.com.helper "!gh auth git-credential"
 
+# The worker commit this image was built from, for trial records: `docker compose build` passes
+# it from TAUCETI_WORKER_SHA (export TAUCETI_WORKER_SHA="$(git rev-parse HEAD)" first).
+ARG TAUCETI_WORKER_SHA=unknown
+LABEL org.taucetiproject.worker.sha="${TAUCETI_WORKER_SHA}"
+ENV TAUCETI_WORKER_SHA="${TAUCETI_WORKER_SHA}"
+
 ENTRYPOINT ["/usr/local/bin/tauceti-entrypoint"]
 CMD ["./tauceti", "work", "--loop"]
