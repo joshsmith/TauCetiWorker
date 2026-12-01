@@ -98,6 +98,9 @@ services:
       TAUCETI_PI_AGENT_DIR: /opt/tauceti/pi-agent
       # Every tool call the model makes, kept for auditing the round.
       TAUCETI_PI_SESSION_DIR: /opt/tauceti/logs/pi-sessions
+      # --conf projects keep their checkouts, caches and round logs under XDG_STATE_HOME; keep
+      # that in the service's state volume so `run --rm` does not discard them.
+      XDG_STATE_HOME: /opt/tauceti/state
     volumes:
       # models.json, written by `scripts/pi-openmathos-models /opt/tauceti/pi-agent`.
       - pi-agent:/opt/tauceti/pi-agent
@@ -120,6 +123,9 @@ services:
       TAUCETI_WORKER_ID: trial-review
       GH_TOKEN: "${TAUCETI_TRIAL_REVIEW_GH_TOKEN:-}"
       TAUCETI_FORK: "${TAUCETI_TRIAL_REVIEW_FORK:-}"
+      # --conf projects keep their checkouts, caches and round logs under XDG_STATE_HOME; keep
+      # that in the service's state volume so `run --rm` does not discard them.
+      XDG_STATE_HOME: /opt/tauceti/state
     volumes:
       - claude-worker:/root/.claude:ro
       - codex-worker:/root/.codex:ro
