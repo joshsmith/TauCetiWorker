@@ -11,6 +11,10 @@ one shared, read-only copy of each. They run again once Bubble containers see th
 shared views. Review rounds are unaffected: they only read a host-wide, read-only
 Mathlib source snapshot.
 
+An operator with room for that cost can opt in with `TAUCETI_BUBBLE_PRIVATE_BUILDS=1`: each
+code-writing round then unpacks its own Mathlib cache and builds in its container, trading disk
+and download per round for the container boundary. The default is unchanged.
+
 ## What happens in the container
 
 The outer worker surveys GitHub, selects a task, and coordinates claims from the

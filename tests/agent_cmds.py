@@ -119,6 +119,16 @@ with tempfile.TemporaryDirectory() as _d:
     check("built-in provider stages no entry", tc.agents.pi_provider_entry(tc.PI_AGENTS["deepseek"]), None)
     del os.environ["TAUCETI_PI_AGENT_DIR"]
 
+# Bubble code rounds stay refused unless the operator opts in to a private build per round.
+from tauceti_worker import work_units as _work_units
+
+os.environ.pop("TAUCETI_BUBBLE_PRIVATE_BUILDS", None)
+check("bubble private builds off by default", _work_units.bubble_private_builds(), False)
+os.environ["TAUCETI_BUBBLE_PRIVATE_BUILDS"] = "1"
+check("bubble private builds opt-in", _work_units.bubble_private_builds(), True)
+del os.environ["TAUCETI_BUBBLE_PRIVATE_BUILDS"]
+check("refusal names the opt-in", "TAUCETI_BUBBLE_PRIVATE_BUILDS=1" in _work_units.BUBBLE_WORK_REFUSED, True)
+
 # The Lake cache is fetched under TAUCETI_CACHE_REPO: the content repository by default, upstream
 # for a copy of TauCeti that keeps upstream's history and so its published outputs.
 check("cache repo defaults to the content repository", tc.agents.TAUCETI_CACHE_REPO, tc.TAUCETI)

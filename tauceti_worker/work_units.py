@@ -1770,10 +1770,20 @@ def _check_stage_read_quota(stage):
         )
 
 
+def bubble_private_builds() -> bool:
+    """Has the operator accepted a private Mathlib and TauCeti build per Bubble code round?
+
+    TAUCETI_BUBBLE_PRIVATE_BUILDS=1 trades disk and download for the container boundary: each
+    round unpacks its own Mathlib cache and builds in the container instead of sharing the host's
+    read-only outputs. Suited to a dedicated host with room for it."""
+    return os.environ.get("TAUCETI_BUBBLE_PRIVATE_BUILDS", "").strip() == "1"
+
+
 BUBBLE_WORK_REFUSED = (
     "bubble work rounds are refused: their container would unpack a private Mathlib build and "
     "build TauCeti privately. Run this worker on the host (drop --bubble, or set sandbox = 'host'), "
-    "where rounds share the host's Mathlib and TauCeti outputs; review rounds may stay in bubble"
+    "where rounds share the host's Mathlib and TauCeti outputs; review rounds may stay in bubble. "
+    "To accept a private build per round instead, set TAUCETI_BUBBLE_PRIVATE_BUILDS=1"
 )
 
 
@@ -1818,10 +1828,11 @@ def dispatch(stage: str, w: Worker, sv: Survey, c: Candidate, opts: RoundOpts) -
             f"sandbox={'bubble' if bubble else 'host'}"
         )
         return 0
-    if bubble and stage != "review":
+    if bubble and stage != "review" and not bubble_private_builds():
         # Bubble's bootstrap unpacks Mathlib's cache and builds TauCeti inside the container, a
         # private copy per round. Until Bubble rounds see the host's read-only shared views,
-        # they do not run. Review only greps a shared, read-only Mathlib source.
+        # they do not run unless the operator accepts that cost. Review only greps a shared,
+        # read-only Mathlib source.
         raise NoProgress(BUBBLE_WORK_REFUSED)
     if (waiting := _build_cache_deferral(stage, c)) is not None:
         commit = str(waiting.get("commit", ""))[:12]
