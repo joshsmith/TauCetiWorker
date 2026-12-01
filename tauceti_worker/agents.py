@@ -1148,7 +1148,7 @@ def run_agent_host(
             "`lake cache get` (this round's `lake` answers it as done, because a fetch of its own "
             "would replace the shared outputs with private archive copies). Otherwise the worker "
             "could not fetch for this workspace; once it loads, fetch TauCeti's cache before building:\n"
-            f"lake cache get --service {TAUCETI_CACHE_SERVICE} --repo {TAUCETI} "
+            f"lake cache get --service {TAUCETI_CACHE_SERVICE} --repo {TAUCETI_CACHE_REPO} "
             f"--max-revs={lake_cache_max_revs(os.environ)}\n"
             "A transport or incomplete-artifact download failure is infrastructure trouble: report "
             "it instead of falling back to a full source compilation."
@@ -1684,6 +1684,11 @@ KIRO_BUBBLE_MIN_VERSION = "0.7.31"
 TAUCETI_CACHE_DOMAIN = os.environ.get("TAUCETI_CACHE_DOMAIN", "cache.taucetiproject.org")
 CACHE_PROBE_USER_AGENT = "tauceti-worker (+https://github.com/kim-em/TauCetiWorker)"
 TAUCETI_CACHE_SERVICE = os.environ.get("TAUCETI_CACHE_SERVICE", "tauceti-public")
+# The repository whose published Lake outputs a round fetches. Lake files revisions and artifacts
+# under this name, so a copy of TauCeti that keeps upstream's history sets
+# TAUCETI_CACHE_REPO=TauCetiProject/TauCeti to reuse upstream's outputs; otherwise it is the content
+# repository.
+TAUCETI_CACHE_REPO = os.environ.get("TAUCETI_CACHE_REPO", "").strip() or TAUCETI
 TAUCETI_CACHE_ARTIFACT_URL = os.environ.get("TAUCETI_CACHE_ARTIFACT_URL", f"https://{TAUCETI_CACHE_DOMAIN}/artifacts")
 TAUCETI_CACHE_REVISION_URL = os.environ.get("TAUCETI_CACHE_REVISION_URL", f"https://{TAUCETI_CACHE_DOMAIN}/revisions")
 
@@ -1876,7 +1881,7 @@ def prepare_host_build_caches(cwd: Path, env: dict, logdir: Path, *, report=None
                 "--service",
                 TAUCETI_CACHE_SERVICE,
                 "--repo",
-                TAUCETI,
+                TAUCETI_CACHE_REPO,
                 f"--max-revs={lake_cache_max_revs(warm)}",
             ],
             cwd,
@@ -2089,7 +2094,7 @@ def warm_host_build_caches(cwd: Path, env: dict, logdir: Path, *, report=None) -
         return
     from . import build_cache_wait
 
-    base = ["lake", "cache", "get", "--service", TAUCETI_CACHE_SERVICE, "--repo", TAUCETI]
+    base = ["lake", "cache", "get", "--service", TAUCETI_CACHE_SERVICE, "--repo", TAUCETI_CACHE_REPO]
     result = fetch("TauCeti", [*base, f"--max-revs={max_revs}"])
     if result == "workspace-error":
         return
@@ -2596,7 +2601,7 @@ def bubble_work_cmd(inner: str, *, verify_helper=False) -> str:
     )
     if not TAUCETI_CACHE_SERVICE:
         return f"set -e; lake exe cache get || lake exe cache get; {preliminary} || true; exec {inner}"
-    fetch = f"lake cache get --service {TAUCETI_CACHE_SERVICE} --repo {TAUCETI}"
+    fetch = f"lake cache get --service {TAUCETI_CACHE_SERVICE} --repo {TAUCETI_CACHE_REPO}"
     return (
         "set -e; "
         "lake exe cache get || lake exe cache get; "

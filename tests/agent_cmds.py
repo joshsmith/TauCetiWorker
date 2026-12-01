@@ -90,6 +90,18 @@ a, env = tc.host_agent_argv(P, "deepseek")
 check("deepseek drops the Open Math key", "OPENMATHOS_API_KEY" in env, False)
 del os.environ["TAUCETI_AUTHORING_OPENMATHOS_MODEL"], os.environ["OPENROUTER_API_KEY"], os.environ["OPENMATHOS_API_KEY"]
 
+# The Lake cache is fetched under TAUCETI_CACHE_REPO: the content repository by default, upstream
+# for a copy of TauCeti that keeps upstream's history and so its published outputs.
+check("cache repo defaults to the content repository", tc.agents.TAUCETI_CACHE_REPO, tc.TAUCETI)
+_saved_cache_repo = tc.agents.TAUCETI_CACHE_REPO
+tc.agents.TAUCETI_CACHE_REPO = "TauCetiProject/TauCeti"
+check(
+    "Bubble cache fetch names the cache repository",
+    "--repo TauCetiProject/TauCeti" in tc.bubble_work_cmd("true"),
+    True,
+)
+tc.agents.TAUCETI_CACHE_REPO = _saved_cache_repo
+
 # A prompt longer than one argv string may be (Linux: MAX_ARG_STRLEN, 128 KiB) leaves argv for stdin:
 # `claude -p` with no prompt argument and `codex exec ... -` both read the whole of stdin.
 LONG = "x" * (tc.PROMPT_ARGV_LIMIT + 1)
