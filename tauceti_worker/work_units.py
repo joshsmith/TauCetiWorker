@@ -82,6 +82,7 @@ from .constants import (
     MAX_INFRA_REFUNDS,
     MAX_REVIEW_ERRORS,
     OPENROUTER_MODELS,
+    PI_AGENTS,
     PR_TASKS,
     PROGRESS_ATTEMPT_GAP,
     PROGRESS_ERROR_KEY,
@@ -389,7 +390,14 @@ class RoundOpts:
 
     @property
     def agent_name(self) -> str:
-        return AGENT_NAMES.get(self.work_model, self.work_model)
+        name = AGENT_NAMES.get(self.work_model, self.work_model)
+        # A pi agent's name is its provider, which serves many models: name the exact one, so the
+        # PR body's "Prepared with" line says which model wrote the work.
+        if self.work_model in PI_AGENTS:
+            model = getattr(self.authoring_profile, "model", None) or PI_AGENTS[self.work_model].model
+            if model:
+                name = f"{name} ({model})"
+        return name
 
     @property
     def effective_authoring_profile(self) -> AuthoringProfile:

@@ -536,5 +536,17 @@ check(
     "--dangerously-skip-permissions",
 )
 
+# A pi agent's "Prepared with" name carries its exact model; other agents keep their plain name.
+from tauceti_worker.agents import AuthoringProfile  # noqa: E402
+from tauceti_worker.work_units import RoundOpts  # noqa: E402
+
+_omm = AuthoringProfile("openmathos", "moonshotai/kimi-k3.1-pro", None, "test", "test")
+check(
+    "pi agent name names its model",
+    RoundOpts([], "openmathos", "openmathos", True, False, authoring_profile=_omm).agent_name,
+    "Open Math OS (moonshotai/kimi-k3.1-pro)",
+)
+check("Claude agent name unchanged", RoundOpts([], "claude", "claude", True, False).agent_name, "Claude Code")
+
 print(f"\n{'PASS' if not fails else 'FAIL'}: {fails} mismatch(es)")
 sys.exit(1 if fails else 0)
