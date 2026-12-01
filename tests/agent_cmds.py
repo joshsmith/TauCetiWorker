@@ -90,6 +90,35 @@ a, env = tc.host_agent_argv(P, "deepseek")
 check("deepseek drops the Open Math key", "OPENMATHOS_API_KEY" in env, False)
 del os.environ["TAUCETI_AUTHORING_OPENMATHOS_MODEL"], os.environ["OPENROUTER_API_KEY"], os.environ["OPENMATHOS_API_KEY"]
 
+# pi agents in Bubble, for any provider: key from /opt/round/pi.key passed with --api-key, a staged
+# custom-provider entry copied somewhere writable, and every other provider's key blanked.
+import shlex as _shlex
+import subprocess as _subprocess
+
+for _agent, _provider in (("openmathos", "openmathos"), ("deepseek", "openrouter")):
+    _inner = tc.agents.pi_inner_cmd(tc.PI_AGENTS[_agent], "some/model")
+    _script = _shlex.split(_inner)[2]
+    check(f"bubble {_agent} names its provider", f"--provider {_provider} " in _script, True)
+    check(f"bubble {_agent} passes the staged key", '--api-key "$(cat /opt/round/pi.key)"' in _script, True)
+    check(
+        f"bubble {_agent} blanks the other provider's key",
+        ("OPENROUTER_API_KEY= " if _agent == "openmathos" else "OPENMATHOS_API_KEY= ") in _script,
+        True,
+    )
+    check(f"bubble {_agent} script parses", _subprocess.run(["sh", "-n", "-c", _script]).returncode, 0)
+
+with tempfile.TemporaryDirectory() as _d:
+    Path(_d, "models.json").write_text(
+        '{"providers": {"openmathos": {"baseUrl": "https://os.openmathmodel.org/v1", "apiKey": "$OPENMATHOS_API_KEY"},'
+        ' "other": {"apiKey": "literal-secret"}}}'
+    )
+    os.environ["TAUCETI_PI_AGENT_DIR"] = _d
+    _entry = tc.agents.pi_provider_entry(tc.PI_AGENTS["openmathos"])
+    check("staged entry keeps the endpoint", _entry.get("baseUrl"), "https://os.openmathmodel.org/v1")
+    check("staged entry names the key variable, never a value", _entry.get("apiKey"), "OPENMATHOS_API_KEY")
+    check("built-in provider stages no entry", tc.agents.pi_provider_entry(tc.PI_AGENTS["deepseek"]), None)
+    del os.environ["TAUCETI_PI_AGENT_DIR"]
+
 # The Lake cache is fetched under TAUCETI_CACHE_REPO: the content repository by default, upstream
 # for a copy of TauCeti that keeps upstream's history and so its published outputs.
 check("cache repo defaults to the content repository", tc.agents.TAUCETI_CACHE_REPO, tc.TAUCETI)

@@ -287,6 +287,9 @@ class PiAgent:
     provider: str
     model: str
     key_env: str
+    # The API host a Bubble round must reach: None when Bubble's own pi tool already allows it
+    # (openrouter.ai), else passed as `bubble open --allow-domain`.
+    endpoint_host: str | None = None
 
 
 # Every pay-per-token agent runs through `pi`. OpenRouter is one provider among several; the
@@ -298,8 +301,10 @@ PI_AGENTS = {
     "minimax": PiAgent("openrouter", os.environ.get("MINIMAX_MODEL", "minimax/minimax-m3"), "OPENROUTER_API_KEY"),
     # Open Math OS (https://os.openmathmodel.org/v1/doc/pi). No committed default model: the team's
     # catalogue is per-key, so pick an id from `GET /v1/models` and set $OPENMATHOS_MODEL or
-    # --author-model. Host mode only for now: Bubble's egress allowlist has no openmathmodel.org.
-    "openmathos": PiAgent("openmathos", os.environ.get("OPENMATHOS_MODEL", ""), "OPENMATHOS_API_KEY"),
+    # --author-model.
+    "openmathos": PiAgent(
+        "openmathos", os.environ.get("OPENMATHOS_MODEL", ""), "OPENMATHOS_API_KEY", "os.openmathmodel.org"
+    ),
 }
 # The OpenRouter subset, for what is genuinely OpenRouter-specific: Bubble egress, the review
 # engine's model table and `tauceti usage`.

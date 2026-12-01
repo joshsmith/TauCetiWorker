@@ -120,12 +120,18 @@ the container to the project's bridge and mapping the host user onto the
 container's `user`, so that private files mounted from the host stay readable
 inside, are Bubble's part.
 
-## OpenRouter agents
+## pi agents
 
-`--agent deepseek|minimax` runs in the bubble too. The image ships
-[`pi`](https://github.com/badlogic/pi-mono) and allows openrouter.ai egress
-([kim-em/bubble#299](https://github.com/kim-em/bubble/pull/299)), and
-`OPENROUTER_API_KEY` is staged read-only into the container.
+`--agent deepseek|minimax|openmathos` runs in the bubble too. The image ships
+[`pi`](https://github.com/badlogic/pi-mono), and only the agent's own provider key is
+staged read-only into the container (`/opt/round/pi.key`, passed to pi with `--api-key`);
+every other provider key is blanked. OpenRouter egress is allowed by Bubble's pi tool
+([kim-em/bubble#299](https://github.com/kim-em/bubble/pull/299)). Any other provider's API
+host comes from its agent definition and is opened for that bubble alone with
+`bubble open --allow-domain`. A provider that pi does not ship (Open Math OS) is defined in the
+host's pi `models.json`; only that provider's entry is staged, with its key replaced by the
+variable name. With `TAUCETI_PI_SESSION_DIR` set, the round mounts it read-write and pi keeps
+its session there.
 
 ## Kiro
 

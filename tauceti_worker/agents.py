@@ -34,7 +34,6 @@ from .constants import (
     CODEX_AUTHORING_FALLBACK_MODEL,
     CODEX_MODEL_ACCESS_TTL,
     EX_CLAIM_COLLISION,
-    OPENROUTER_MODELS,
     PI_AGENTS,
     PI_KEY_ENVS,
     PI_RUN,
@@ -2173,6 +2172,11 @@ def _bubble_open_help() -> str:
     return (p.stdout or "") + (p.stderr or "")
 
 
+def bubble_supports_allow_domain() -> bool:
+    """Does this Bubble accept `open --allow-domain` (per-bubble extra egress)?"""
+    return re.search(r"(?<![\w-])--allow-domain(?=[\s=,]|$)", _bubble_open_help()) is not None
+
+
 def bubble_supports_allow_push() -> bool:
     """Does the resolved Bubble support repo-scoped fork pushes?"""
     return "--allow-push" in _bubble_open_help()
@@ -2524,6 +2528,49 @@ def _codex_model() -> str:
     return resolve_authoring_profile("codex").model
 
 
+def pi_provider_entry(pi) -> dict | None:
+    """The models.json entry defining a custom pi provider, for staging into a Bubble round.
+
+    Read from the pi agent directory the host uses ($TAUCETI_PI_AGENT_DIR, $PI_CODING_AGENT_DIR or
+    ~/.pi/agent). None for providers pi ships built in. The entry's apiKey is replaced by the key's
+    variable name: the round passes the key itself with --api-key, and no other provider's
+    configuration or literal key leaves the host."""
+    agent_dir = os.environ.get("TAUCETI_PI_AGENT_DIR") or os.environ.get("PI_CODING_AGENT_DIR") or "~/.pi/agent"
+    path = Path(agent_dir).expanduser() / "models.json"
+    try:
+        entry = json.loads(path.read_text()).get("providers", {}).get(pi.provider)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict):
+        return None
+    return {**entry, "apiKey": pi.key_env}
+
+
+def pi_inner_cmd(pi, model: str) -> str:
+    """A pi agent inside Bubble, for any provider.
+
+    The key is staged at /opt/round/pi.key and passed with --api-key, which every pi release
+    accepts (models.json key references changed between 0.x and 1.x). A custom provider's staged
+    models.json entry is copied somewhere writable for pi. Sessions are kept when the round mounts
+    /opt/pi-sessions. The host's skills, extensions and prompt templates are not in the image, and are
+    disabled anyway; every other provider's key is blanked."""
+    import shlex
+
+    blanked = " ".join(
+        f"{name}=" for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", *PI_KEY_ENVS) if name != pi.key_env
+    )
+    key = '"$(cat /opt/round/pi.key)"'
+    script = (
+        "if [ -f /opt/round/pi-agent/models.json ]; then mkdir -p /tmp/pi-agent && "
+        "cp /opt/round/pi-agent/models.json /tmp/pi-agent/ && export PI_CODING_AGENT_DIR=/tmp/pi-agent; fi; "
+        "if [ -d /opt/pi-sessions ]; then set -- --session-dir /opt/pi-sessions; else set -- --no-session; fi; "
+        f"exec env {blanked} {pi.key_env}={key} PI_OFFLINE=1 pi --provider {shlex.quote(pi.provider)} "
+        f'--model {shlex.quote(model)} --api-key {key} --print "$@" --no-skills --no-extensions '
+        '--no-prompt-templates "$(cat /opt/round/prompt.txt)"'
+    )
+    return "sh -c " + shlex.quote(script)
+
+
 def agent_inner_cmd(profile: AuthoringProfile | str) -> str:
     """The command bubble runs INSIDE the container (bash -lc); a frozen contract, kept byte-for-byte
     stable: the prompt is read from the read-only /opt/round mount; *_API_KEY emptied to force
@@ -2541,17 +2588,8 @@ def agent_inner_cmd(profile: AuthoringProfile | str) -> str:
             f"{shlex.quote(profile.model)}{effort} -c {summary} -c {raw_reasoning} "
             '--sandbox danger-full-access --skip-git-repo-check "$(cat /opt/round/prompt.txt)"'
         )
-    if profile.provider in PI_AGENTS and profile.provider not in OPENROUTER_MODELS:
-        raise Die(
-            f"--agent {profile.provider} is host-mode only: Bubble's egress allowlist covers openrouter.ai, "
-            f"not the {PI_AGENTS[profile.provider].provider} endpoint"
-        )
-    if profile.provider in OPENROUTER_MODELS:
-        return (
-            'env ANTHROPIC_API_KEY= OPENAI_API_KEY= OPENROUTER_API_KEY="$(cat /opt/round/openrouter.key)" '
-            f"pi --provider openrouter --model {shlex.quote(profile.model)} --print "
-            '"$(cat /opt/round/prompt.txt)"'
-        )
+    if profile.provider in PI_AGENTS:
+        return pi_inner_cmd(PI_AGENTS[profile.provider], profile.model)
     if profile.provider == "kiro":
         effort = f" --effort {shlex.quote(profile.effort)}" if profile.effort else ""
         setup = (
@@ -2794,10 +2832,16 @@ def run_in_bubble(
         host_cache = None
         with contextlib.suppress(OSError, ValueError):
             host_cache = cache_root()
-    if wm in OPENROUTER_MODELS:  # OpenRouter key has no proxy — stage it 0600, mounted read-only
-        keyf = rounddir / "openrouter.key"
-        keyf.write_text(os.environ.get("OPENROUTER_API_KEY", ""))
+    if wm in PI_AGENTS:  # pi providers have no auth proxy — stage the agent's own key 0600, mounted read-only
+        pi = PI_AGENTS[wm]
+        keyf = rounddir / "pi.key"
+        keyf.write_text(os.environ.get(pi.key_env, ""))
         os.chmod(keyf, 0o600)
+        if (entry := pi_provider_entry(pi)) is not None:
+            (rounddir / "pi-agent").mkdir()
+            (rounddir / "pi-agent" / "models.json").write_text(json.dumps({"providers": {pi.provider: entry}}))
+        if session_dir := os.environ.get("TAUCETI_PI_SESSION_DIR"):
+            Path(session_dir).mkdir(parents=True, exist_ok=True)
     if _uses_kiro_credentials(cred_model):
         # Prefer API-key authentication. Otherwise snapshot the browser login;
         # never expose the live SQLite store to the untrusted container.
@@ -2873,6 +2917,14 @@ def run_in_bubble(
     # fork gets git only. (For a PR target, bubble also auto-derives the head fork, so this is belt-and-
     # suspenders for maintenance and the sole grant for authoring, which has no PR to derive from.)
     push_flags = ["--allow-push", allow_push] if allow_push else []
+    # A pi provider other than OpenRouter (which Bubble's pi tool already allows) needs its API host.
+    domain_flags = []
+    if inner_cmd is None and wm in PI_AGENTS and (host := PI_AGENTS[wm].endpoint_host):
+        if not bubble_supports_allow_domain():
+            raise Die(f"--agent {wm} --bubble needs a Bubble with `open --allow-domain` (0.7.30 or newer)")
+        domain_flags = ["--allow-domain", host]
+    if inner_cmd is None and wm in PI_AGENTS and (session_dir := os.environ.get("TAUCETI_PI_SESSION_DIR")):
+        mount_flags += ["--mount", f"{session_dir}:/opt/pi-sessions:rw"]
     account_flags = ["--github-account", github_account] if github_account else []
     if github_account:
         account_flags += ["--git-name", os.environ["GIT_AUTHOR_NAME"], "--git-email", os.environ["GIT_AUTHOR_EMAIL"]]
@@ -2976,6 +3028,7 @@ def run_in_bubble(
         "--github-security",
         "allowlist-write-graphql",
         *push_flags,
+        *domain_flags,
         *account_flags,
         *cache_flags,
         *mount_flags,
