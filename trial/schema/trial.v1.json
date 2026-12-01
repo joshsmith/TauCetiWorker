@@ -251,6 +251,13 @@
         "records_found": {
           "type": "boolean",
           "description": "false when the data repo holds no records for the PR (e.g. upstream reviews that were never archived); review fields are then empty"
+        },
+        "historical": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "label=historical: the final state of a PR's scoreboard (rounds reached, cycles to green, reviewers, final head, rubrics), e.g. a Codex PR's original review. Not comparable run-for-run with this trial's reviewer"
         }
       }
     },

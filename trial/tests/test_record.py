@@ -40,10 +40,16 @@ session_lines = [
                 {
                     "type": "toolCall",
                     "name": "bash",
-                    "arguments": {"command": "curl https://raw.githubusercontent.com/TauCetiProject/TauCeti/main/x.lean"},
+                    "arguments": {
+                        "command": "curl https://raw.githubusercontent.com/TauCetiProject/TauCeti/main/x.lean"
+                    },
                 },
                 {"type": "toolCall", "name": "bash", "arguments": {"command": f"echo {KEY}"}},
-                {"type": "toolCall", "name": "bash", "arguments": {"command": "gh api repos/TauCetiProject/TauCetiRoadmap"}},
+                {
+                    "type": "toolCall",
+                    "name": "bash",
+                    "arguments": {"command": "gh api repos/TauCetiProject/TauCetiRoadmap"},
+                },
             ],
         },
     },
@@ -102,12 +108,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check("session blob has no home user", "/home/someone" in text, False)
 
     public = tmp / "public"
-    check("publish approved trial", publish.main(["--private", str(out), "--public", str(public), "--approve", "TauCeti-nopr-openmathos"]), 0)
+    check(
+        "publish approved trial",
+        publish.main(["--private", str(out), "--public", str(public), "--approve", "TauCeti-nopr-openmathos"]),
+        0,
+    )
     published = json.loads((public / "records/trials/TauCeti-nopr-openmathos.json").read_text())
     check("public trial has published_at", "published_at" in published, True)
     pub_blob = published["links"]["session_blob"]
     check("public blob exists", (public / "blobs" / pub_blob[:2] / f"{pub_blob}.gz").is_file(), True)
-    check("unapproved trial is not published", publish.main(["--private", str(out), "--public", str(public), "--approve", "missing"]), 1)
+    check(
+        "unapproved trial is not published",
+        publish.main(["--private", str(out), "--public", str(public), "--approve", "missing"]),
+        1,
+    )
 
     # A blob that somehow still holds a key is refused.
     bad = out / "blobs" / blob[:2] / f"{blob}.gz"
@@ -115,9 +129,30 @@ with tempfile.TemporaryDirectory() as tmp:
     original_scrub = publish.scrub
     publish.scrub = lambda text: text  # simulate a scrubber gap
     try:
-        check("publish refuses a leaking blob", publish.main(["--private", str(out), "--public", str(tmp / "p2"), "--approve", "TauCeti-nopr-openmathos"]), 1)
+        check(
+            "publish refuses a leaking blob",
+            publish.main(["--private", str(out), "--public", str(tmp / "p2"), "--approve", "TauCeti-nopr-openmathos"]),
+            1,
+        )
     finally:
         publish.scrub = original_scrub
+
+# Historical review facts from a scoreboard comment's metadata.
+meta = {
+    "round": 3, "full_rounds": 3, "head_sha": "b612da8", "merge_base_sha": "dfef81f", "rubrics_sha": "1238e3a",
+    "states": {"correctness": "green", "reuse": "green"},
+    "runs": [{"provider": "codex", "model": "gpt-6.1-sol", "usd": 0.5, "est": True}, {"provider": "codex", "model": "gpt-6.1-sol", "usd": 0.25}],
+}  # fmt: skip
+body = "<!--tauceti-scoreboard-->\n## AI review\n<!--tauceti-meta:v1 " + json.dumps(meta) + "-->"
+history = record.scoreboard_history(body)
+check("historical label", history["label"], "historical")
+check("historical cycles to green", history["cycles_to_green"], 3)
+check("historical reviewers", history["reviewers"], ["codex/gpt-6.1-sol"])
+check("historical last-round cost", history["last_round_cost_usd"], 0.75)
+meta["states"]["reuse"] = "blocking_request"
+body = "<!--tauceti-scoreboard-->\n<!--tauceti-meta:v1 " + json.dumps(meta) + "-->"
+check("not green means no cycles to green", record.scoreboard_history(body)["cycles_to_green"], None)
+check("no metadata, no history", record.scoreboard_history("plain comment"), None)
 
 print(f"{'PASS' if not fails else 'FAIL'}: {fails} mismatch(es)")
 sys.exit(1 if fails else 0)

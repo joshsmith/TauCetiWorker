@@ -111,6 +111,56 @@ def pins(repo: str, sha: str | None) -> dict:
     return result
 
 
+SCOREBOARD_META = re.compile(r"<!--tauceti-meta:v1 (\{.*?\})-->", re.S)
+
+
+def scoreboard_history(body: str) -> dict | None:
+    """The historical review facts a PR's scoreboard comment carries, labelled as such.
+
+    The scoreboard is edited in place, so only its final state survives: the round it reached,
+    the head and rubrics it reviewed, and the last round's runs. It does not give earlier
+    rounds' verdicts; those need the run records."""
+    match = SCOREBOARD_META.search(body or "")
+    if not match:
+        return None
+    meta = json.loads(match.group(1))
+    runs = meta.get("runs") or []
+    states = meta.get("states") or {}
+    green = bool(states) and all(state == "green" for state in states.values())
+    return {
+        "label": "historical",
+        "source": "scoreboard",
+        "rounds": meta.get("round"),
+        "full_rounds": meta.get("full_rounds"),
+        "cycles_to_green": meta.get("round") if green else None,
+        "final_head": meta.get("head_sha"),
+        "merge_base_sha": meta.get("merge_base_sha"),
+        "rubrics_sha": meta.get("rubrics_sha"),
+        "rubrics_version": meta.get("rubrics_version"),
+        "reviewers": sorted({f"{r.get('provider')}/{r.get('model')}" for r in runs}),
+        "final_states": states,
+        "last_round_cost_usd": round(sum(r.get("usd") or 0 for r in runs), 6) if runs else None,
+        "cost_estimated": any(r.get("est") for r in runs),
+        "recorded_at": meta.get("ts"),
+    }
+
+
+def fetch_scoreboard_history(spec: str) -> dict | None:
+    repo, number = spec.rsplit("#", 1)
+    out = gh([f"repos/{repo}/issues/{number}/comments?per_page=100", "--paginate"])
+    if not out:
+        return None
+    comments = json.loads(out.replace("][", ","))  # --paginate concatenates JSON arrays
+    for comment in reversed(comments):
+        if (comment.get("body") or "").startswith("<!--tauceti-scoreboard-->"):
+            history = scoreboard_history(comment["body"])
+            if history:
+                history["pr"] = spec
+                history["comment_url"] = comment.get("html_url")
+                return history
+    return None
+
+
 def review_summary(runs: list[dict], rounds: list[dict]) -> dict:
     rounds = sorted(rounds, key=lambda r: (r.get("round") or 0, r.get("ts") or ""))
     first = rounds[0].get("round") if rounds else None
@@ -304,6 +354,11 @@ def main(argv: list[str] | None = None) -> int:
     ref.add_argument("--reference-pr", help="owner/repo#N whose added Lean the PR is compared against")
     ref.add_argument("--reference-dir", type=Path, help="directory of reference .lean files")
     p.add_argument("--reference-sha")
+    p.add_argument(
+        "--historical-from",
+        metavar="OWNER/REPO#N",
+        help="also record the review history in that PR's scoreboard, labelled historical (e.g. the Codex PR)",
+    )
     p.add_argument("--outcome", choices=["green", "merged", "open", "abandoned", "budget", "no-pr", "error"])
     p.add_argument("--out", type=Path, required=True, help="outbox directory")
     args = p.parse_args(argv)
@@ -390,7 +445,12 @@ def main(argv: list[str] | None = None) -> int:
             "rubrics_version": next((r.get("rubrics_version") for r in runs if r.get("rubrics_version")), None),
             **pins(args.repo, base),
         },
-        "review": {"data_repo": args.data_repo, **review, "records_found": bool(runs or rounds)},
+        "review": {
+            "data_repo": args.data_repo,
+            **review,
+            "records_found": bool(runs or rounds),
+            "historical": fetch_scoreboard_history(args.historical_from) if args.historical_from else None,
+        },
         "authoring": {
             "rounds": args.authoring_rounds,
             "tokens": session["tokens"],
