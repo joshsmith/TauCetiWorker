@@ -101,6 +101,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("cost is null, never zero", trial["authoring"]["cost_usd"], None)
     check("cost basis says unknown", trial["authoring"]["cost_basis"], "unknown")
     check("contamination flagged", trial["contamination"]["verdict"], "flagged")
+    check("contamination is labelled detection-only", trial["contamination"]["mode"], "detection-only")
     check("hit text is scrubbed", any(KEY in h for h in trial["contamination"]["session_hits"]), False)
     blob = trial["links"]["session_blob"]
     text = gzip.decompress((out / "blobs" / blob[:2] / f"{blob}.gz").read_bytes()).decode()
@@ -136,6 +137,22 @@ with tempfile.TemporaryDirectory() as tmp:
         )
     finally:
         publish.scrub = original_scrub
+
+# Review records read from a local outbox (a review run with --no-sync).
+with tempfile.TemporaryDirectory() as tmp:
+    outbox = Path(tmp)
+    (outbox / "records/runs/7").mkdir(parents=True)
+    (outbox / "records/rounds/7").mkdir(parents=True)
+    for rubric, verdict, cost in (("correctness", "green", 0.5), ("naming", "blocking_request", 0.25)):
+        run = {"run_id": f"r-{rubric}", "round": 1, "rubric": rubric, "verdict": verdict, "cost_usd": cost}
+        (outbox / f"records/runs/7/r-{rubric}.json").write_text(json.dumps(run))
+    (outbox / "records/rounds/7/round-1.json").write_text(
+        json.dumps({"round_id": "round-1", "round": 1, "head_sha": "abc", "overall": "blocking", "states": {}})
+    )
+    summary = record.review_summary(record.local_records(outbox, "runs", 7), record.local_records(outbox, "rounds", 7))
+    check("local outbox verdicts", summary["first_round"], {"correctness": "green", "naming": "blocking_request"})
+    check("local outbox review cost", summary["cost_usd"], 0.75)
+    check("missing outbox folder is empty", record.local_records(outbox, "runs", 8), [])
 
 # Historical review facts from a scoreboard comment's metadata.
 meta = {

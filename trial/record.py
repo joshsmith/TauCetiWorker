@@ -58,6 +58,12 @@ def gh(args: list[str], *, accept: str | None = None) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
+def local_records(outbox: Path, kind: str, pr: int) -> list[dict]:
+    """run.v1 or round.v1 records for one PR from a review store's outbox not yet synced anywhere."""
+    folder = outbox / "records" / kind / str(pr)
+    return [json.loads(f.read_text()) for f in sorted(folder.glob("*.json"))] if folder.is_dir() else []
+
+
 def fetch_records(data_repo: str, kind: str, pr: int) -> list[dict]:
     """run.v1 or round.v1 records for one PR, read through the API (TauCetiData is ~0.5 GB)."""
     listing = gh([f"repos/{data_repo}/git/trees/HEAD:records/{kind}/{pr}"])
@@ -330,6 +336,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--data-repo", required=True, help="where its run/round records are: TrialData or TauCetiProject/TauCetiData"
     )
+    p.add_argument(
+        "--records-dir",
+        type=Path,
+        help="read the run/round records from this review outbox instead of --data-repo "
+        "(a review run with --no-sync); --data-repo still names where they will be published",
+    )
     p.add_argument("--roadmap-repo", required=True)
     p.add_argument("--roadmap-sha", required=True)
     p.add_argument("--area", required=True)
@@ -368,8 +380,13 @@ def main(argv: list[str] | None = None) -> int:
     label = args.arm.split(":", 1)[-1]
     trial_id = f"{args.repo.split('/')[1]}-{args.pr if args.pr else 'nopr'}-{label}"
 
-    runs = fetch_records(args.data_repo, "runs", args.pr) if args.pr else []
-    rounds = fetch_records(args.data_repo, "rounds", args.pr) if args.pr else []
+    load = (
+        (lambda kind, pr: local_records(args.records_dir, kind, pr))
+        if args.records_dir
+        else (lambda kind, pr: fetch_records(args.data_repo, kind, pr))
+    )
+    runs = load("runs", args.pr) if args.pr else []
+    rounds = load("rounds", args.pr) if args.pr else []
     facts = pr_facts(args.repo, args.pr) if args.pr else {}
     first_merge_base = next(
         (
@@ -457,6 +474,9 @@ def main(argv: list[str] | None = None) -> int:
             **authoring_cost(args, session),
         },
         "contamination": {
+            # Rounds run without network prevention: the model could reach upstream. These fields
+            # detect contamination after the fact (session scan, similarity); they prevent nothing.
+            "mode": "detection-only",
             "verdict": verdict,
             "session_hits": hits,
             "max_similarity": similarity,

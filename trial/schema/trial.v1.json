@@ -327,9 +327,14 @@
     "contamination": {
       "type": "object",
       "required": [
+        "mode",
         "verdict"
       ],
       "properties": {
+        "mode": {
+          "const": "detection-only",
+          "description": "the round ran without network prevention; these fields detect upstream contamination after the fact and prevent nothing"
+        },
         "verdict": {
           "enum": [
             "clean",
