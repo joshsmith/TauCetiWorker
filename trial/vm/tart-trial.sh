@@ -5,6 +5,7 @@
 #   trial/vm/tart-trial.sh create             # clone the base image and size it (once)
 #   trial/vm/tart-trial.sh snapshot LABEL     # instant APFS copy before a round
 #   trial/vm/tart-trial.sh run                # start headless, keeping the Mac awake
+#   trial/vm/tart-trial.sh stop               # flush and shut down the guest cleanly
 #   trial/vm/tart-trial.sh restore LABEL      # replace the VM with a snapshot
 #   trial/vm/tart-trial.sh bundle             # this worker branch as a git bundle for the VM
 #
@@ -78,6 +79,21 @@ run)
 	# which pauses the VM (it resumes, but a round in flight may time out).
 	exec caffeinate -i -s tart run --no-graphics "$VM"
 	;;
+stop)
+	require_p7
+	require_tart
+	# `tart stop` alone can cut the guest off before its page cache reaches the disk: a pi session
+	# read intact while the VM ran came back after a restart missing its last turn. Shut down from
+	# inside, after a sync, and wait for the VM to stop.
+	tart exec "$VM" sudo sh -c 'sync && shutdown -h now' 2>/dev/null || true
+	i=0
+	while tart list --source local 2>/dev/null | awk -v vm="$VM" '$2 == vm {print $NF}' | grep -q running; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || die "$VM did not shut down within 2 minutes"
+		sleep 2
+	done
+	echo "stopped $VM"
+	;;
 bundle)
 	out="${2:-$(pwd)/tauceti-worker.bundle}"
 	branch=$(git -C "$(dirname "$0")/../.." rev-parse --abbrev-ref HEAD)
@@ -85,7 +101,7 @@ bundle)
 	echo "wrote $out ($branch); copy it into the VM with: scp $out admin@\$(tart ip $VM):"
 	;;
 *)
-	sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 	;;
 esac

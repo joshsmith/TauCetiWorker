@@ -8,10 +8,10 @@ existing upstream PR can serve as a baseline arm.
 
     python3 -m trial.record --arm trial:openmathos --repo ORG/TauCeti --pr 3 \\
         --data-repo ORG/TrialData --roadmap-repo ORG/TauCetiRoadmap --roadmap-sha SHA \\
-        --area MatesDoubleCategories --item compare-composite-path-adjunctions \\
+        --area AREA --item TARGET \\
         --author openmathos:MODEL --reviewer claude:claude-opus-5-5 --worker-sha SHA \\
         --session pi-session.jsonl --usage-before before.json --usage-after after.json \\
-        --reference-pr TauCetiProject/TauCeti#48338 --out outbox/
+        --reference-pr TauCetiProject/TauCeti#N --out outbox/
 
 Codex and Claude transcripts are parsed with the worker's own cost model, which needs the
 worker's dependencies: run those through `uv run --with-editable . python -m trial.record`.
